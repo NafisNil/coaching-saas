@@ -228,5 +228,53 @@ class DatabaseSeeder extends Seeder
         // 5. Update Topic Analytic
         $gapService = new \App\Services\LearningGapService();
         $gapService->recordTopicPerformance($student, $topic, true);
+
+        $feeStructure = \App\Models\FeeStructure::create([
+            'institution_id' => $institution->id,
+            'course_id' => $course->id,
+            'batch_id' => $batch->id,
+            'name' => 'Monthly Tuition Fee',
+            'amount' => 2500.00,
+            'currency' => $institution->default_currency,
+            'due_frequency' => 'monthly',
+        ]);
+
+        // 2. Generate Student Invoice
+        $invoice = \App\Models\StudentInvoice::create([
+            'institution_id' => $institution->id,
+            'student_id' => $student->id,
+            'invoice_number' => 'INV-2026-0001',
+            'total_amount' => 2500.00,
+            'paid_amount' => 0.00,
+            'currency' => $institution->default_currency,
+            'due_date' => now()->addDays(7),
+            'status' => 'unpaid',
+        ]);
+
+        $invoice->items()->create([
+            'fee_structure_id' => $feeStructure->id,
+            'description' => 'Monthly Tuition Fee - Current Cycle',
+            'amount' => 2500.00,
+        ]);
+
+        // 3. Record Partial Payment via BillingService
+        $billingService = new \App\Services\BillingService();
+        $billingService->recordPayment($invoice, [
+            'amount' => 1500.00,
+            'payment_method' => 'bkash',
+            'provider_transaction_id' => 'TRX987654321',
+        ]);
+
+        // 4. Record Branch Expense
+        \App\Models\Expense::create([
+            'institution_id' => $institution->id,
+            'branch_id' => $branch->id,
+            'category' => 'Office Rent',
+            'amount' => 15000.00,
+            'currency' => $institution->default_currency,
+            'expense_date' => now(),
+            'description' => 'Monthly branch facility rent',
+            'created_by' => $admin->id,
+        ]);
     }
 }

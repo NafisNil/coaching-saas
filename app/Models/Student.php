@@ -26,4 +26,9 @@ class Student extends Model
         return $this->belongsToMany(ParentModel::class, 'parent_student', 'student_id', 'parent_id')
                     ->withPivot('relationship_type', 'is_primary_contact');
     }
+
+    public function invoices()
+    {
+        return $this->hasMany(StudentInvoice::class, 'student_id');
+    }
 }

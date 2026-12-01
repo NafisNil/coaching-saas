@@ -13,7 +13,17 @@ return new class extends Migration
     {
         Schema::create('homework_submissions', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('homework_id')->constrained()->onDelete('cascade');
+            $table->foreignId('institution_id')->constrained()->onDelete('cascade');
+            $table->foreignId('student_id')->constrained()->onDelete('cascade');
+            $table->timestamp('submitted_at')->nullable();
+            $table->string('file_path')->nullable();
+            $table->text('submission_text')->nullable();
+            $table->decimal('point_awarded', 5, 2)->nullable();
+            $table->text('feedback')->nullable();
+            $table->enum('status', ['submitted', 'graded', 'late'])->default('submitted');
             $table->timestamps();
+            $table->unique(['homework_id', 'student_id']);
         });
     }
 

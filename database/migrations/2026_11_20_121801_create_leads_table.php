@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('email')->nullable();
             $table->string('phone')->nullable();
             $table->string('source')->default('walk-in');
+            $table->enum('status', ['new', 'contacted', 'trial', 'interested', 'admitted', 'lost'])->default('new');
             $table->text('notes')->nullable();
             $table->foreignId('assigned_to')->nullable()->constrained('users')->onDelete('set null');
             $table->timestamps();

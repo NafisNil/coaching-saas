@@ -19,7 +19,7 @@ return new class extends Migration
             $table->timestamp('submitted_at')->nullable();
             $table->string('file_path')->nullable();
             $table->text('submission_text')->nullable();
-            $table->decimal('point_awarded', 5, 2)->nullable();
+            $table->decimal('points_awarded', 5, 2)->nullable();
             $table->text('feedback')->nullable();
             $table->enum('status', ['submitted', 'graded', 'late'])->default('submitted');
             $table->timestamps();

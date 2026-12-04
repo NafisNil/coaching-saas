@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('announcements', function (Blueprint $table) {
             $table->id();
             $table->foreignId('institution_id')->constrained()->onDelete('cascade');
-            $table->foreignId('batch_id')->nullable()->constrained('batches')->onDelete('set null');
+            $table->foreignId('branch_id')->nullable()->constrained('branches')->onDelete('set null');
             $table->string('title');
             $table->text('content');
             $table->enum('target_type', ['all', 'batch','role'])->default('all');

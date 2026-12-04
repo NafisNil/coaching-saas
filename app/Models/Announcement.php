@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 
-#[Fillable(['title', 'content', 'institution_id', 'branch_id'])]
+#[Fillable(['title', 'content', 'institution_id', 'branch_id', 'target_type', 'target_id', 'target_role', 'created_by'])]
 class Announcement extends Model
 {
     //

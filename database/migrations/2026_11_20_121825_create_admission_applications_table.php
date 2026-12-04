@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('admission_applications', function (Blueprint $table) {
             $table->id();
             $table->foreignId('institution_id')->constrained()->onDelete('cascade');
-            $table->foreignId('batch_id')->nullable()->constrained()->onDelete('set null');
+            $table->foreignId('branch_id')->nullable()->constrained()->onDelete('set null');
             $table->string('application_number');
             $table->string('student_name');
             $table->string('student_email')->nullable();

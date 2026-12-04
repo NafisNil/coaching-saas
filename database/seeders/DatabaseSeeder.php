@@ -276,5 +276,70 @@ class DatabaseSeeder extends Seeder
             'description' => 'Monthly branch facility rent',
             'created_by' => $admin->id,
         ]);
+
+        $homework = \App\Models\Homework::create([
+            'institution_id' => $institution->id,
+            'batch_id' => $batch->id,
+            'subject_id' => $subject->id,
+            'teacher_id' => $teacherUser->teacher->id,
+            'title' => "Newton's Laws Worksheet #1",
+            'description' => 'Solve questions 1 to 10 from Chapter 3.',
+            'due_date' => now()->addDays(3),
+            'total_points' => 10.00,
+        ]);
+
+        \App\Models\HomeworkSubmission::create([
+            'institution_id' => $institution->id,
+            'homework_id' => $homework->id,
+            'student_id' => $student->id,
+            'submission_text' => 'Completed all 10 problems.',
+            'points_awarded' => 9.00,
+            'feedback' => 'Well structured derivations.',
+            'status' => 'graded',
+        ]);
+
+        // 2. Create CRM Lead & Online Admission Application
+        \App\Models\Lead::create([
+            'institution_id' => $institution->id,
+            'branch_id' => $branch->id,
+            'interested_course_id' => $course->id,
+            'name' => 'Nafisa Islam',
+            'phone' => '01700000001',
+            'source' => 'facebook',
+            'status' => 'trial',
+            'assigned_to' => $admin->id,
+        ]);
+
+        \App\Models\AdmissionApplication::create([
+            'institution_id' => $institution->id,
+            'branch_id' => $branch->id,
+            'application_number' => 'APP-2026-0001',
+            'student_name' => 'Karim Chowdhury',
+            'student_phone' => '01700000002',
+            'guardian_name' => 'Mahmud Chowdhury',
+            'guardian_phone' => '01800000002',
+            'desired_course_id' => $course->id,
+            'desired_batch_id' => $batch->id,
+            'status' => 'pending',
+        ]);
+
+        // 3. Create Announcement & Queue Automated Parent Alert
+        \App\Models\Announcement::create([
+            'institution_id' => $institution->id,
+            'branch_id' => $branch->id,
+            'title' => 'Friday Extra Revision Class',
+            'content' => 'Physics Batch A will have a special revision class on Mechanics this Friday at 4:00 PM.',
+            'target_type' => 'batch',
+            'target_id' => $batch->id,
+            'created_by' => $admin->id,
+        ]);
+
+        $alertService = new \App\Services\ParentAlertService();
+        $alertService->notifyPrimaryGuardian(
+            $student,
+            'absent_alert',
+            "Alert: {$studentUser->first_name} has missed recent Physics classes. Please contact the centre.",
+            'sms'
+        );
     }
 }

@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Models\Student;
+use App\Models\Batch;
+use App\Models\Branch;
+use Illuminate\Support\Facades\DB;
 
 class StudentController extends Controller
 {
@@ -89,5 +93,77 @@ class StudentController extends Controller
             'relationship_type' => 'nullable|string|in:father,mother,guardian',
 
         ]);
+
+        $authUser = $request->user();
+        DB::transaction(function () use ($validated, $authUser) {
+            
+        });
+    }
+
+    private function enrollStudentRecord(int $institutionId, array $data)
+    {
+        $nextNumber = Student::withoutGlobalScopes()
+            ->where('institution_id', $institutionId)
+            ->max('student_code') + 1;
+        $studentCode = !empty($data['student_code']) ? $data['student_code'] : 'ST-' . $nextNumber;
+        $email = !empty($data['email']) ? $data['email'] : 'student' . $nextNumber . '@example.com';
+        $studentUser = User::create([
+            'institution_id' => $institutionId,
+            'branch_id' => $data['branch_id'] ?? null,
+            'first_name' => $data['first_name'],
+            'last_name' => $data['last_name'],
+            'email' => $email,
+            'phone' => $data['phone'] ?? null,
+            'password' => Hash::make('password'),
+            'user_type' => 'student'
+        ]);
+
+        $studentUser->assignRole('student');
+
+        $student = Student::create([
+            'institution_id' => $institutionId,
+            'branch_id' => $data['branch_id'],
+            'user_id' => $studentUser->id,
+            'student_code' => $studentCode,
+            'gender' => $data['gender'] ?? null,
+            'dob' => $data['dob'] ?? null,
+            'address' => $data['address'] ?? null,
+            'risk_level' => 'normal',
+        ]);
+
+        if (!empty($data['batch_id'])) {
+            $student->batches()->attach($data['batch_id'], ['status' => 'active']);
+        }
+
+        if (!empty($data['parent_name']) || !empty($data['parent_phone'])) {
+            $parentPhone = $data['parent_phone'] ?? null;
+            $parentUser = $parentPhone ? User::where('institution_id', $institutionId)
+                ->where('phone', $parentPhone)
+                ->where('user_type', 'parent')
+                ->first() : null;
+
+            if (!$parentUser) {
+                $parentParts = explode(' ', trim($data['parent_name'] ?? 'Guardian'), 2);
+                $parentUser = User::create([
+                    'institution_id' => $institutionId,
+                    'branch_id' => $data['branch_id'] ?? null,
+                    'first_name' => $parentParts[0],
+                    'last_name' => $parentParts[1] ?? '',
+                    'email' => $parentPhone ? 'parent' . $parentPhone . '@example.com' : null,
+                    'phone' => $parentPhone,
+                    'password' => Hash::make('password'),
+                    'user_type' => 'parent'
+                ]);
+                $parentUser->assignRole('parent');
+            }
+
+            $parentProfile = ParentModel::firstOrCreate(
+                ['user_id' => $parentUser->id],
+                ['institution_id' => $institutionId]
+            );
+            $parentProfile->students()->syncWithoutDetaching([$student->id => ['relationship_type' => $data['relationship_type'] ?? 'guardian', 'is_primary_contact' => true]]);
+        }
+
+        return $student;
     }
 }

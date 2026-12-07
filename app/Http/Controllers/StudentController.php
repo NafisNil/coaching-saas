@@ -6,7 +6,16 @@ use Illuminate\Http\Request;
 use App\Models\Student;
 use App\Models\Batch;
 use App\Models\Branch;
+use Inertia\Inertia;
+use Inertia\Response;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use App\Models\ParentModel;
+use App\Models\ExamResult;
+use App\Models\Attendance;
+use App\Models\StudentInvoice;
 
 class StudentController extends Controller
 {
@@ -77,16 +86,16 @@ class StudentController extends Controller
 
     public function store(Request $request){
         $validated = $request->validate([
-            'student_code' => 'required|string|unique:students,student_code',
+            'student_code' => 'nullable|string|unique:students,student_code',
             'first_name' => 'required|string|max:255',
             'last_name' => 'required|string|max:255',
             'phone' => 'nullable|string|max:20',
-            'email' => 'required|email|unique:users,email',
+            'email' => 'nullable|email|unique:users,email',
             'gender' => 'required|in:male,female,other',
             'branch_id' => 'nullable|exists:branches,id',
             'dob' => 'nullable|date',
             'address' => 'nullable|string|max:255',
-            'branch_id' => 'nullable|exists:branches,id',
+
             'batch_id' => 'nullable|exists:batches,id',
             'parent_name' => 'required|string|max:255',
             'parent_phone' => 'nullable|string|max:20',
@@ -96,15 +105,187 @@ class StudentController extends Controller
 
         $authUser = $request->user();
         DB::transaction(function () use ($validated, $authUser) {
-            
+            $this->enrollStudentRecord($authUser->institution_id, $validated);
         });
+        return redirect()->route('students.index')->with('success', 'Student created successfully');
+    }
+
+    public function show(Student $student)
+    {
+        $student = $student->load('user', 'branch', 'batches.course', 'parents.user','riskLogs');
+        $attendances = Attendance::with('batch')
+            ->where('student_id', $student->id)->latest('date')->take(10)
+            ->get();
+        $totalAtt = Attendance::where('student_id', $student->id)->count();
+        $presentAtt = Attendance::where('student_id', $student->id)
+            ->whereIn('status', ['present', 'late'])
+            ->count();
+        $attendanceRate = $totalAtt > 0 ? round(($presentAtt / $totalAtt) * 100, 1) : 100;
+        $examResults = ExamResult::with('exam.subject')
+            ->where('student_id', $student->id)
+            ->latest('created_at')
+            ->take(10)
+            ->get();
+        $avgScore = $examResults->count() > 0 ? round($examResults->avg('percentage'), 1) : null;
+        $invoices = StudentInvoice::with('payments')
+            ->where('student_id', $student->id)
+            ->latest('created_at')
+            ->take(10)
+            ->get();
+        $totalDue = $invoices->sum(fn ($inv) => max(0, $inv->total_amount - $inv->paid_amount));
+
+        return Inertia::render('students/show', [
+            'student' => [
+                'id' => $student->id,
+                'student_code' => $student->student_code,
+                'name' => trim($student->user->first_name . ' ' . $student->user->last_name),
+                'email' => $student->user->email,
+                'phone' => $student->user->phone ?? '—',
+                'gender' => $student->gender ?? 'Not specified',
+                'dob' => $student->dob ?? 'Not specified',
+                'address' => $student->address ?? 'Not provided',
+                'branch' => $student->branch?->name ?? 'Main Branch',
+                'risk_level' => $student->risk_level,
+                'attendance_rate' => $attendanceRate,
+                'avg_score' => $avgScore,
+                'total_due' => (float) $totalDue,
+                'batches' => $student->batches->map(fn ($b) => [
+                    'id' => $b->id,
+                    'name' => $b->name,
+                    'course' => $b->course?->name,
+                    'status' => $b->pivot->status,
+                ]),
+                'parents' => $student->parents->map(fn ($p) => [
+                    'id' => $p->id,
+                    'name' => trim($p->user->first_name . ' ' . $p->user->last_name),
+                    'phone' => $p->user->phone ?? '—',
+                    'email' => $p->user->email,
+                    'relationship' => $p->pivot->relationship_type,
+                    'is_primary' => (bool) $p->pivot->is_primary_contact,
+                ]),
+                'risk_logs' => $student->riskLogs->map(fn ($log) => [
+                    'id' => $log->id,
+                    'new_level' => $log->new_level,
+                    'reasons' => $log->reasons,
+                    'calculated_at' => $log->calculated_at->format('d M, Y h:i A'),
+                ]),
+            ],
+            'attendances' => $attendances->map(fn ($a) => [
+                'id' => $a->id,
+                'date' => $a->date,
+                'batch' => $a->batch?->name ?? '—',
+                'status' => $a->status,
+                'method' => $a->method,
+            ]),
+            'examResults' => $examResults->map(fn ($r) => [
+                'id' => $r->id,
+                'exam_title' => $r->exam?->title ?? 'Exam',
+                'subject' => $r->exam?->subject?->name ?? '—',
+                'marks_obtained' => (float) $r->marks_obtained,
+                'total_marks' => (float) ($r->exam?->total_marks ?? 0),
+                'percentage' => (float) $r->percentage,
+                'grade' => $r->grade ?? '—',
+            ]),
+            'invoices' => $invoices->map(fn ($inv) => [
+                'id' => $inv->id,
+                'invoice_number' => $inv->invoice_number,
+                'total_amount' => (float) $inv->total_amount,
+                'paid_amount' => (float) $inv->paid_amount,
+                'due_date' => $inv->due_date->format('d M, Y'),
+                'status' => $inv->status,
+            ]),
+        ]);
+    
+    }
+
+
+    public function downloadTemplate()
+    {
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="student_import_template.csv"',
+        ];
+
+        return response()->stream(function () {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, ['Name', 'Phone', 'Parent Name', 'Parent Phone', 'Batch', 'Gender']);
+            fputcsv($handle, ['Nafisa Tabassum', '01711000001', 'Kamrul Hasan', '01811000001', 'Physics Batch A', 'female']);
+            fputcsv($handle, ['Tanvir Hossain', '01711000002', 'Delwar Hossain', '01811000002', 'Physics Batch A', 'male']);
+            fclose($handle);
+        }, 200, $headers);
+    }
+
+    public function import(Request $request){
+        $request->validate([
+            'file' => 'required|mimes:csv,txt',
+            'branch_id' => 'required|integer|exists:branches,id',
+        ]);
+
+       $authUser = $request->user();
+       $institutionId = $authUser->institution_id;
+       $branchId = $request->integer('branch_id');
+       $path = $request->file('file')->getRealPath();
+       $handle = fopen($path, 'r');
+       $header = fgetcsv($handle);
+       if (!$header) {
+           fclose($handle);
+           return response()->json(['error' => 'Invalid CSV header'], 422);
+       }
+       $importedCount = 0;
+       DB::transaction(function () use ($handle, $institutionId, $branchId, &$importedCount) {
+            while (($row = fgetcsv($handle)) !== false) {
+                $fullName = trim($row[0] ?? '');
+                if ($fullName === '') {
+                    continue;
+                }
+
+                $parts = explode(' ', $fullName, 2);
+                $batchName = trim($row[4] ?? '');
+                $batch = $batchName !== ''
+                    ? Batch::where('name', 'like', $batchName)->first()
+                    : null;
+
+                $gender = strtolower(trim($row[5] ?? ''));
+                if (! in_array($gender, ['male', 'female', 'other'], true)) {
+                    $gender = null;
+                }
+
+                $this->enrollStudentRecord($institutionId, [
+                    'first_name' => $parts[0],
+                    'last_name' => $parts[1] ?? '',
+                    'phone' => trim($row[1] ?? '') ?: null,
+                    'parent_name' => trim($row[2] ?? '') ?: null,
+                    'parent_phone' => trim($row[3] ?? '') ?: null,
+                    'branch_id' => $branchId,
+                    'batch_id' => $batch?->id,
+                    'gender' => $gender,
+                    'relationship_type' => 'guardian',
+                ]);
+
+                $importedCount++;
+            }
+        });
+       fclose($handle);
+       return redirect()->route('students.index')->with('success', "Successfully imported {$importedCount} student(s).");
+    }
+
+    public function destroy(Student $student)
+    {
+        DB::transaction(function () use ($student) {
+            $user = $student->user;
+            $student->delete();
+            if ($user) {
+                $user->delete();
+            }
+        });
+       return redirect()->route('students.index')->with('success', 'Student removed.');
     }
 
     private function enrollStudentRecord(int $institutionId, array $data)
     {
         $nextNumber = Student::withoutGlobalScopes()
             ->where('institution_id', $institutionId)
-            ->max('student_code') + 1;
+            ->count() + 1;
         $studentCode = !empty($data['student_code']) ? $data['student_code'] : 'ST-' . $nextNumber;
         $email = !empty($data['email']) ? $data['email'] : 'student' . $nextNumber . '@example.com';
         $studentUser = User::create([

@@ -10,4 +10,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 class AcademicYear extends Model
 {
     //
+    protected $casts = [
+        'start_date' => 'date',
+        'end_date' => 'date',
+        'is_current' => 'boolean',
+    ];
+
+    public function batches()
+    {
+        return $this->hasMany(Batch::class);
+    }
 }

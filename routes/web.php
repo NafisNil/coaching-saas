@@ -3,6 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\BatchController;
+use App\Http\Controllers\ScheduleController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -19,6 +21,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/students/import', [StudentController::class, 'import'])->name('students.import');
     Route::get('/students/{student}', [StudentController::class, 'show'])->name('students.show');
     Route::delete('/students/{student}', [StudentController::class, 'destroy'])->name('students.destroy');
+
+    Route::get('/batches', [BatchController::class, 'index'])->name('batches.index');
+    Route::post('/batches', [BatchController::class, 'store'])->name('batches.store');
+    Route::post('/batches/courses', [BatchController::class, 'storeCourse'])->name('batches.courses.store');
+    Route::post('/batches/subjects', [BatchController::class, 'storeSubject'])->name('batches.subjects.store');
+    Route::delete('/batches/{batch}', [BatchController::class, 'destroy'])->name('batches.destroy');
+
+    // Weekly Class Schedules
+    Route::get('/schedules', [ScheduleController::class, 'index'])->name('schedules.index');
+    Route::post('/schedules', [ScheduleController::class, 'store'])->name('schedules.store');
+    Route::delete('/schedules/{schedule}', [ScheduleController::class, 'destroy'])->name('schedules.destroy');
 });
 
 require __DIR__.'/settings.php';

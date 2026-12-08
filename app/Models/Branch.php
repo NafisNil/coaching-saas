@@ -9,4 +9,5 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 class Branch extends Model
 {
     //
+    // public function 
 }

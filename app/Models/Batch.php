@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use App\Concerns\Traits\BelongsToInstitution;
 
-#[Fillable(['batch_id', 'institution_id', 'academic_year_id', 'course_id', 'name', 'max_capacity', 'status'])]
+#[Fillable(['branch_id', 'institution_id', 'academic_year_id', 'course_id', 'name', 'max_capacity', 'status'])]
 class Batch extends Model
 {
     use BelongsToInstitution;   
@@ -26,5 +26,10 @@ class Batch extends Model
     public function schedules()
     {
         return $this->hasMany(Schedule::class);
+    }
+
+    public function academicYear()
+    {
+        return $this->belongsTo(AcademicYear::class);
     }
 }

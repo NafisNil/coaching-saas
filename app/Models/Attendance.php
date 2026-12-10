@@ -9,6 +9,9 @@ use App\Concerns\Traits\BelongsToInstitution;
 class Attendance extends Model
 {
     use BelongsToInstitution;
+    protected $casts = [
+        'date' => 'date:Y-m-d',
+    ];
     public function batch()
     {
         return $this->belongsTo(Batch::class);
